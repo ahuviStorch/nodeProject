@@ -13,4 +13,15 @@ export class ApiResponse {
       data
     };
   }
+
+  // [שיפור — תגובת שגיאה אחידה] עד כה אובייקט השגיאה נבנה ידנית בכל מקום
+  // (בבקרים, ב-handleFailure וב-middleware של 404) — וקל היה לסטות מהמבנה.
+  // כעת כל תגובת שגיאה נוצרת במקום אחד, והמבנה זהה לתגובת ההצלחה.
+  static error(statusCode, message) {
+    return {
+      success: false,
+      statusCode,
+      message
+    };
+  }
 }

@@ -1,4 +1,5 @@
 // src/middlewares/validation.js
+import { ApiResponse } from '../utils/apiResponse.js';
 
 export const validateFields = (requiredFields) => {
   return (req, res, next) => {
@@ -24,10 +25,10 @@ export const validateFields = (requiredFields) => {
       const errorMessages = [];
       if (missingFields.length > 0) errorMessages.push(`שדות חסרים: ${missingFields.join(', ')}`);
       if (typeMismatches.length > 0) errorMessages.push(`שגיאות טיפוס: ${typeMismatches.join('; ')}`);
-      
-      const error = new Error(errorMessages.join(' | '));
-      error.status = 400;
-      return next(error);
+
+      // [שיפור — מבנה אחיד] שגיאת קלט מוחזרת ישירות בתגובת ApiResponse,
+      // ולא דרך next(err) — כך כל תגובות ה-400 במערכת נראות אותו דבר.
+      return res.status(400).json(ApiResponse.error(400, errorMessages.join(' | ')));
     }
 
     next();
