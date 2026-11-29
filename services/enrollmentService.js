@@ -1,14 +1,14 @@
 // src/services/enrollmentService.js
-// שלב ה-Promise (שינוי): כל הפונקציות async ומחזירות Promise,
+// שלב ה-async/await (שינוי): כל הפונקציות async ומשתמשות ב-await,
 // כי שכבת הנתונים קוראת/כותבת לקובץ enrollments.json.
 // [שיפור] ייבוא getStudentsState/getCoursesState הוסר — לא היו בשימוש
 // (editEnrollment קורא דרך readJsonFileLocked).
 import { ENROLLMENTS_FILE, STUDENTS_FILE, COURSES_FILE, getEnrollmentsState, updateEnrollmentById, deleteEnrollmentById, deleteEnrollmentByPair, updateJsonFile, readJsonFileLocked } from '../data/db.js';
 import { createRecordWithId } from '../utils/idGenerator.js';
 
-export const fetchAllEnrollments = () => getEnrollmentsState();
+export const fetchAllEnrollments = async () => getEnrollmentsState();
 
-// שלב ה-Promise (שינוי): await על קריאת הקובץ
+// שלב ה-async/await (שינוי): await על קריאת הקובץ
 export const fetchEnrollmentById = async (id) => {
   const enrollments = await getEnrollmentsState();
   const enrollment = enrollments.find(e => e.id === id);
@@ -20,9 +20,9 @@ export const fetchEnrollmentById = async (id) => {
   return enrollment;
 };
 
-// שלב ה-Promise (שינוי): שלוש קריאות מקבילות לקבצים עם Promise.all
+// שלב ה-async/await (שינוי): שתי קריאות מקבילות לקבצים עם Promise.all + await
 export const addEnrollment = async (studentId, courseId) => {
-  // [תוספת — שלב ה-Promise: קריאה בתור] הבדיקה עוברת בתור של כל קובץ,
+  // [תוספת — קריאה בתור] הבדיקה עוברת בתור של כל קובץ,
   // כדי שלא יקרה מצב שבו התלמיד/הקורס נבדקו, ואז נמחקו מבקשה מקבילה
   // (מחיקה משורשרת) לפני שהרישום נכתב — מה שהיה יוצר רישום "יתום".
   const [students, courses] = await Promise.all([
@@ -56,7 +56,7 @@ export const addEnrollment = async (studentId, courseId) => {
   });
 };
 
-// שלב ה-Promise (שינוי): await לקריאה של כל הקבצים ולעדכון בקובץ הרישומים
+// שלב ה-async/await (שינוי): await לקריאה של כל הקבצים ולעדכון בקובץ הרישומים
 // [שיפור — עדכון לפי מזהה] קודם: findIndex מחוץ לתור + ולידציות מחוץ לתור,
 // ואינדקס "עלול להחליק". כעת: הוולידציות מתבצעות על קריאה בתור,
 // והעדכון עצמו מתבצע לפי המזהה בתוך תור הכתיבה.
@@ -120,7 +120,7 @@ export const editEnrollment = async (id, studentId, courseId) => {
   return updatedEnrollment;
 };
 
-// שלב ה-Promise (שינוי): מחיקה בקובץ
+// שלב ה-async/await (שינוי): מחיקה בקובץ
 // [שיפור — מחיקה לפי מזהה] אין צורך בקריאת קובץ ושכבת חיפוש לפני המחיקה.
 export const removeEnrollment = async (id) => {
   const deleted = await deleteEnrollmentById(id);

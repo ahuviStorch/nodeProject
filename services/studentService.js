@@ -1,5 +1,5 @@
 // src/services/studentService.js
-// שלב ה-Promise (שינוי): כל הפונקציות async ומחזירות Promise,
+// שלב ה-async/await (שינוי): כל הפונקציות async ומשתמשות ב-await,
 // כי שכבת הנתונים קוראת/כותבת לקובץ students.json.
 import { STUDENTS_FILE, getStudentsState, updateStudentById, deleteStudentById, updateJsonFile } from '../data/db.js';
 import { createRecordWithId } from '../utils/idGenerator.js';
@@ -13,11 +13,11 @@ const notFound = (message) => {
 };
 
 // שליפת כל התלמידים
-// שלב ה-Promise (שינוי): מחזיר Promise של קריאת הקובץ
-export const fetchAllStudents = () => getStudentsState();
+// שלב ה-async/await (שינוי): מחזיר Promise של קריאת הקובץ
+export const fetchAllStudents = async () => getStudentsState();
 
 // שליפת תלמיד לפי מזהה
-// שלב ה-Promise (שינוי): await על קריאת הקובץ
+// שלב ה-async/await (שינוי): await על קריאת הקובץ
 export const fetchStudentById = async (id) => {
   const students = await getStudentsState();
   const student = students.find(s => s.id === id);
@@ -26,16 +26,16 @@ export const fetchStudentById = async (id) => {
 };
 
 // הוספת תלמיד חדש לקובץ
-// שלב ה-Promise (שינוי): addStudent כבר לא קורא את הקובץ בנפרד לפני ההוספה.
+// שלב ה-async/await (שינוי): addStudent כבר לא קורא את הקובץ בנפרד לפני ההוספה.
 // [תוספת — תור כתיבה] חישוב המזהה וההוספה לקובץ מתבצעים יחד בתור.
-export const addStudent = (name, age) =>
+export const addStudent = async (name, age) =>
   createRecordWithId(STUDENTS_FILE, updateJsonFile, () => ({
     name,
     age: age ?? null
   }));
 
 // עדכון נתוני תלמיד קיים
-// שלב ה-Promise (שינוי): עדכון בקובץ
+// שלב ה-async/await (שינוי): עדכון בקובץ
 // [שיפור — עדכון לפי מזהה] החיפוש והעדכון מתבצעים יחד בתור, לפי id.
 export const editStudent = async (id, name, age) => {
   const updatedStudent = await updateStudentById(id, (existing) => ({
@@ -50,7 +50,7 @@ export const editStudent = async (id, name, age) => {
 };
 
 // מחיקת תלמיד ומחיקה משורשרת של כל הרישומים שלו
-// שלב ה-Promise (שינוי): מחיקה מקובץ התלמידים, ומחיקה גורפת מקובץ הרישומים.
+// שלב ה-async/await (שינוי): מחיקה מקובץ התלמידים, ומחיקה גורפת מקובץ הרישומים.
 // [שיפור — סדר פעולות] קודם נמחק התלמיד ואז הרישומים. אם המחיקה השנייה
 // נכשלה — נשארו רשומות שמצביעות על תלמיד שכבר לא קיים. כעת הרישומים
 // נמחקים תחילה: אם משהו נכשל, התלמיד עדיין קיים והנתונים עקביים.
@@ -59,7 +59,7 @@ export const editStudent = async (id, name, age) => {
 // שלב 1: מחיקה משורשרת של הרישומים. שלב 2: מחיקת התלמיד עצמו — לפי מזהה, בתור.
 // הערה: fetchStudentById כאן הוסר — removeEntityWithChildren מחזיר 404
 // כבר כשהישות אינה קיימת (null מהמחיקה).
-export const removeStudent = (id) =>
+export const removeStudent = async (id) =>
   removeEntityWithChildren({
     id,
     label: 'תלמיד',

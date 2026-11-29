@@ -3,7 +3,9 @@
 // שלב ה-Promise (שינוי): שכבת הנתונים עברה ממערכים בזיכרון (In-Memory)
 // לקבצי JSON פיזיים. השליפה קוראת מהקובץ, וכל הוספה/עדכון/מחיקה
 // כותבת את המערך המעודכן חזרה לקובץ.
-// כל הפונקציות מחזירות Promise (async/await), כי פעולות קבצים אסינכרוניות.
+// שלב ה-async/await (שינוי): כל פעולות הקבצים כתובות בתחביר async/await
+// במקום .then()/.catch() — await "מחכה" ל-Promise בתוך קוד שנראה סינכרוני,
+// ו-try/catch תופס את השגיאה באותו מקום שבו היא עלולה לקרות.
 // ============================================================
 import { promises as fs } from 'fs';
 import path from 'path';
@@ -16,21 +18,51 @@ export const COURSES_FILE = path.join(__dirname, 'courses.json');
 export const STUDENTS_FILE = path.join(__dirname, 'students.json');
 export const ENROLLMENTS_FILE = path.join(__dirname, 'enrollments.json');
 
-// שלב ה-Promise (הוספה): קריאת מערך שלם מקובץ JSON.
-// fs.promises.readFile מחזיר Promise, לכן הפונקציה async ומחזירה Promise.
+// שלב ה-async/await (שינוי): קריאת מערך שלם מקובץ JSON.
+// fs.promises.readFile מחזיר Promise, ו-await "מחכה" לתוצאה — הקוד נראה
+// סינכרוני אך לא חוסם את השרת.
 export const readJsonFile = async (filePath) => {
   // readFile מחזיר Buffer -> ממירים למחרוזת, ואז מפרסרים ל-JSON
   const content = await fs.readFile(filePath, 'utf-8');
   return JSON.parse(content);
 };
 
-// שלב ה-Promise (הוספה): כתיבה בפועל של מערך שלם לקובץ JSON.
+// שלב ה-async/await (שינוי): כתיבה בפועל של מערך שלם לקובץ JSON.
+// הפונקציה מחזירה את ה-Promise של fs.writeFile, וה-await אצל הקורא ממתין לו.
 // JSON.stringify עם הזחה של 2 רווחים כדי שהקובץ יישאר קריא לאדם.
-const writeFileDirectly = (filePath, data) =>
-  fs.writeFile(filePath, JSON.stringify(data, null, 2), 'utf-8');
+const writeFileDirectly = async (filePath, data) => {
+  await fs.writeFile(filePath, JSON.stringify(data, null, 2), 'utf-8');
+};
+
+// שלב ה-async/await (הוספה): הרצת המשימה שאחרי הפעולה הקודמת בתור.
+// בגרסת ה-.then() היה כאן previous.then(task, task): כשהפעולה הקודמת נכשלה,
+// Promise.then קרא ל-task *בתור מטפל הדחייה* והעביר לו את השגיאה כארגומנט
+// הראשון — כלומר task קיבל את השגיאה במקום את הקלט שלו, או שהתור כולו קרס.
+// כאן, try/catch סביב await חוסם את השגיאה במפורש: אנחנו ממשיכים הלאה בכל
+// מקרה, ו-task נקרא תמיד בלי ארגומנטים (כמו שכוון מלכתחילה).
+const runAfterPrevious = async (previous, task) => {
+  try {
+    await previous;
+  } catch {
+    // שגיאת הפעולה הקודמת כבר טופלה אצל מי שהזמין אותה;
+    // כאן רק ממשיכים הלאה כדי ששגיאה אחת לא "תתקע" את התור לנצח.
+  }
+  return task();
+};
+
+// שלב ה-async/await (שינוי): רישום סיום התור — ממתין לסוף הפעולה ובולע את
+// השגיאה שלה (היא כבר נמסרה למזמין). התור הבא מתחיל תמיד מ-Promise שהסתיים
+// ב"הצלחה", ולכן אין Promise דחוי ללא טיפול שמפיל את התהליך.
+const settle = async (promise) => {
+  try {
+    await promise;
+  } catch {
+    // השגיאה כבר נמסרה למזמין של אותה פעולה.
+  }
+};
 
 // ============================================================
-// [תוספת — שלב ה-Promise: תור (Queue) אחד לכל קובץ]
+// [תוספת — תור (Queue) אחד לכל קובץ]
 // הבעיה (Lost Update): שתי בקשות מגיעות יחד, שתיהן קוראות את הקובץ
 // (2 רשומות), שתיהן מוסיפות רשומה, ומי שכתב אחרון דורס את הקודם —
 // רשומה נעלמה למרות ששתי הבקשות קיבלו 201.
@@ -45,19 +77,19 @@ const lockFile = (filePath, task) => {
   // אם אין תור פעיל — מתחילים מיד; אחרת ממתינים לסיומו
   const previous = queues.get(filePath) ?? Promise.resolve();
 
-  // ממשיכים גם אם הפעולה הקודמת נכשלה (שגיאת קריאת קובץ וכו'),
-  // כדי ששגיאה אחת לא "תתקע" את התור לנצח.
-  const current = previous.then(task, task);
+  // שלב ה-async/await (שינוי): במקום previous.then(task, task) —
+  // runAfterPrevious ממתין לסיום הפעולה הקודמת (גם אם נכשלה) ומריץ את task.
+  const current = runAfterPrevious(previous, task);
 
-  // הכניסה בתור מסמנת "סיום" בין אם בהצלחה ובין אם בשגיאה — ה-.catch הריק
-  // מכוון רק כדי שלא ייווצר Promise שנדחה ללא טיפול. השגיאה עצמה
-  // מוחזרת למזמין דרך `current` ומגיעה ל-.catch() בבקר.
-  queues.set(filePath, current.catch(() => {}));
+  // הכניסה בתור מסמנת "סיום" בין אם בהצלחה ובין אם בשגיאה. `current` נושא
+  // את השגיאה אל מי שהזמין את הפעולה (שם היא מגיעה ל-try/catch של הבקר),
+  // ורשת הביטחון כאן מונעת Promise שנדחה ללא טיפול שמפיל את התהליך.
+  queues.set(filePath, settle(current));
 
   return current;
 };
 
-// [תוספת — שלב ה-Promise: קריאה בתור] קריאה שמשמשת לבדיקה לפני כתיבה
+// [תוספת — קריאה בתור] קריאה שמשמשת לבדיקה לפני כתיבה
 // (למשל: "האם התלמיד והקורס קיימים?") עוברת גם היא בתור של אותו קובץ —
 // כך לא יקרה מצב שבו הרשומה נבדקה ואז נמחקה מבקשה מקבילה לפני הכתיבה שלנו.
 export const readJsonFileLocked = (filePath) => lockFile(filePath, () => readJsonFile(filePath));
@@ -65,6 +97,8 @@ export const readJsonFileLocked = (filePath) => lockFile(filePath, () => readJso
 // [תוספת — תור כתיבה] קריאה-שינוי-כתיבה אטומית: כל השלושה מתבצעים תחת
 // נעילה אחת, כך שאף בקשה אחרת לא קוראת את הקובץ בין הקריאה שלנו לכתיבה שלנו.
 // normalize מקבל את המערך העדכני ומחזיר { records: המערך החדש, result: ערך להחזרה }.
+// שלב ה-async/await (שינוי): הגוף כתוב כ-async, וכל שלב ממתין עם await —
+// קריאה, שינוי, וכתיבה מתבצעים בסדר מדויק ובתוך אותה נעילה.
 export const updateJsonFile = (filePath, normalize) =>
   lockFile(filePath, async () => {
     const records = await readJsonFile(filePath);
@@ -73,8 +107,8 @@ export const updateJsonFile = (filePath, normalize) =>
     return result;
   });
 
-// שלב ה-Promise (שינוי): Getters קודמים החזירו מערך סינכרוני;
-// כעת הם מחזירים Promise שמסתיים כאשר הקובץ נקרא.
+// שלב ה-async/await (שינוי): Getters קודמים החזירו מערך סינכרוני;
+// כעת הם מחזירים Promise, והקוראים משתמשים ב-await כדי לקבל את המערך.
 export const getCoursesState = () => readJsonFile(COURSES_FILE);
 export const getStudentsState = () => readJsonFile(STUDENTS_FILE);
 export const getEnrollmentsState = () => readJsonFile(ENROLLMENTS_FILE);
@@ -130,7 +164,7 @@ export const deleteEnrollmentByPair = (studentId, courseId) =>
     return { records: enrollments.filter((e) => !matches(e)), result: true };
   });
 
-// שלב ה-Promise (הוספה): מחיקה גורפת של כל הרישומים השייכים לישות (מחיקה משורשרת).
+// מחיקה גורפת של כל הרישומים השייכים לישות (מחיקה משורשרת).
 // [תוספת — תור כתיבה] גם היא רצה בתור — לא דורסת רישום שנכתב במקביל.
 export const deleteEnrollmentsByField = (field, value) =>
   updateJsonFile(ENROLLMENTS_FILE, (enrollments) => ({

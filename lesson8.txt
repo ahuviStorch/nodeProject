@@ -1,0 +1,114 @@
+שיעור 8 — שדרוג האסינכרוני: מעבר מ-then/catch ל-async/await
+=============================================================
+
+מטרת השיעור: כל הקוד שעובד עם Promise (שכבת הנתונים, השירותים והבקרים)
+יעבור לתחביר async/await. אסור להישאר עם .then() / .catch() בלוגיקה,
+וכל פונקציה בבקר עטופה ב-try/catch שמחזיר 500 עם פירוט קצר.
+
+-------------------------------------------------------------
+1) data/db.js  (שכבת הנתונים)
+-------------------------------------------------------------
+* readJsonFile — כבר היה async; ה-await על fs.readFile נשאר וההסבר עודכן.
+* writeFileDirectly — שונה מפונקציה שמחזירה Promise ל-arrow function אסינכרונית:
+      const writeFileDirectly = async (filePath, data) => {
+        await fs.writeFile(filePath, JSON.stringify(data, null, 2), 'utf-8');
+      };
+* updateJsonFile — כבר היה async internally; ההסבר עודכן ל"קריאה ← שינוי ←
+  כתיבה" עם await בכל שלב.
+* getCoursesState / getStudentsState / getEnrollmentsState — מחזירים Promise
+  של קריאת הקובץ; הקוראים משתמשים ב-await.
+* lockFile — הוחלף הקישור previous.then(task, task) (שם הופיעה שגיאת
+  The 'task' argument must be of type function) בפונקציית עזר חדשה
+  runAfterPrevious(previous, task) עם try/catch סביב await.
+* חדש: settle(promise) — עוטף try/catch את ה-Promise של סוף התור.
+  החלפה:  queues.set(filePath, current.catch(() => {}));
+          queues.set(filePath, settle(current));
+  כך אין .catch() בלוגיקה, והתור ממשיך לרוץ גם אחרי שגיאה.
+* ההערות בכל הקובץ עודכנו מ"שלב ה-Promise" ל"שלב ה-async/await".
+
+-------------------------------------------------------------
+2) services/courseService.js / studentService.js / enrollmentService.js
+-------------------------------------------------------------
+* כל הפונקציות שמחזירות Promise מסומנות עכשיו async במפורש:
+  fetchAllCourses, addCourse, removeCourse,
+  fetchAllStudents, addStudent, removeStudent,
+  fetchAllEnrollments.
+* הפונקציות שממתינות לפעולת קובץ כבר השתמשו ב-await
+  (fetchCourseById, editCourse, addEnrollment, editEnrollment,
+   removeEnrollment, removeEnrollmentByPair) — לא שונו מבחינת לוגיקה.
+* ההערות עודכנו: "שגיאות נדחות (reject) ומגיעות ל-.catch()" →
+  "שגיאות נזרקות (throw) ומגיעות ל-try/catch של הבקר".
+
+-------------------------------------------------------------
+3) controllers/courseController.js  (השינוי המרכזי)
+-------------------------------------------------------------
+כל 6 הפונקציות: getCoursesHandler, createCourseHandler, updateCourseHandler,
+deleteCourseHandler, enrollStudentHandler, unenrollStudentHandler:
+  - הפכו ל- async (req, res) => { ... }
+  - גוף הפונקציה עטוף ב- try { ... } catch (err) { ... }
+  - במקום:
+        courseService.fetchAllCourses()
+          .then((data) => { res.json(ApiResponse.success(data)); })
+          .catch((err) => handleFailure(res, err, 'getCourses'));
+    כעת:
+        try {
+          const data = await courseService.fetchAllCourses();
+          res.json(ApiResponse.success(data));
+        } catch (err) {
+          handleFailure(res, err, 'getCourses');
+        }
+  - אותה המרה בכל בקר:
+        createCourse   → await courseService.addCourse(...)
+        updateCourse   → await courseService.editCourse(...)
+        deleteCourse   → await courseService.removeCourse(...)
+        enrollStudent  → await courseService.enrollStudentToCourse(...)
+        unenrollStudent→ await courseService.removeStudentFromCourse(...)
+  - בדיקות ה-ולידציה (parseId, שם ריק, גיל שלילי) נשארו במקומן — הן סינכרוניות
+    ומחזירות 400 לפני הקריאה לשירות.
+
+-------------------------------------------------------------
+4) controllers/studentController.js
+-------------------------------------------------------------
+כל 5 הפונקציות (getStudentsHandler, getStudentByIdHandler,
+createStudentHandler, updateStudentHandler, deleteStudentHandler):
+  - async + try/catch.
+  - .then(...).catch(...) הוחלף ב- await ... בתוך try,
+    ו- handleFailure(res, err, '<שם הבקר>') ב-catch.
+
+-------------------------------------------------------------
+5) controllers/enrollmentController.js
+-------------------------------------------------------------
+כל 5 הפונקציות (getEnrollmentsHandler, getEnrollmentByIdHandler,
+createEnrollmentHandler, updateEnrollmentHandler, deleteEnrollmentHandler):
+  - async + try/catch באותו מבנה.
+  - הוולידציה ב-updateEnrollmentHandler (undefined/null = לא נשלח)
+    נשארה כפי שהייתה.
+
+-------------------------------------------------------------
+6) utils/errorHandling.js
+-------------------------------------------------------------
+* הפונקציה handleFailure לא שונתה בלוגיקה — רק ההערה עודכנה:
+  "שגיאה שהגיעה ל-.catch()" → "שגיאה שנתפסה ב-try/catch של הבקר".
+* תזכורת למה היא מתאימה לדרישה:
+    - err.status מוגדר (400/404) → מוחזר אותו סטטוס עם ההודעה המקורית.
+    - כל שגיאה אחרת (כשל קריאת קובץ, JSON פגום) → 500 "שגיאת שרת פנימית".
+    - הפירוט המלא (message + stack) נרשם ללוג בשרת, ולא נשלח ללקוח.
+
+-------------------------------------------------------------
+7) מה לא השתנה
+-------------------------------------------------------------
+* routes/, middlewares/, app.js, server.js, utils/apiResponse.js,
+  utils/parseId.js, utils/idGenerator.js, services/cascadeDelete.js
+  — לא נגעתי בהם; הם לא היו בקשות .then()/.catch().
+* כל ההודעות, הנתיבים וקודי הסטטוס זהים — ההתנהגות מול הלקוח אינה משתנה.
+
+-------------------------------------------------------------
+8) בדיקה מומלצת
+-------------------------------------------------------------
+1. הפעלת השרת:  npm start  (או node server.js)
+2. GET  /api/courses            → 200 + רשימה
+3. POST /api/courses/create     עם name תקין → 201
+                                עם name ריק   → 400
+4. PUT  /api/courses/999        → 404 ("קורס עם מזהה 999 לא נמצא")
+5. כדי לראות 500: לשנות זמנית את שם קובץ ה-JSON ב-data/db.js,
+   ואז GET /api/courses אמור להחזיר 500 עם "שגיאת שרת פנימית".
