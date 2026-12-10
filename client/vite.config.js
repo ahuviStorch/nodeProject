@@ -1,11 +1,20 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// הגדרה מינימלית — אין proxy בשלב 1 (הדפים סטטיים, בלי קריאות לשרת).
-// בשלב 2 נוסיף כאן server.proxy כדי לחבר את הריאקט לשרת האקספרס.
-export default defineConfig({
-  plugins: [react()],
-  server: {
-    port: 5173,
-  },
+// גשר בין הריאקט (localhost:5173) לשרת האקספרס.
+// כל בקשת /api מהדף עוברת לשרת — בלי CORS ובלי כתובת קשיחה בקוד.
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  return {
+    plugins: [react()],
+    server: {
+      port: 5173,
+      proxy: {
+        '/api': {
+          target: env.VITE_API_TARGET || 'http://localhost:3000',
+          changeOrigin: true,
+        },
+      },
+    },
+  };
 });

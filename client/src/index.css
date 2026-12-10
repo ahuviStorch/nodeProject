@@ -54,3 +54,92 @@ th {
   background: #f1f5f9;
   font-weight: 600;
 }
+
+.add-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.add-form input,
+.add-form select {
+  padding: 6px 8px;
+}
+
+.error {
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  padding: 8px 12px;
+  margin: 0 0 12px;
+}
+
+.success {
+  color: #166534;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  padding: 8px 12px;
+  margin: 0 0 12px;
+}
+
+/* שורה שנבחרה — הבסיס לפעולות עריכה/מחיקה */
+tbody tr {
+  cursor: pointer;
+}
+
+tbody tr:hover {
+  background: #f8fafc;
+}
+
+.row-selected,
+.row-selected:hover {
+  background: #eff6ff;
+}
+
+.edit-input {
+  width: 100%;
+  padding: 4px 6px;
+}
+
+.row-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+/* סרגל הפעולות שמתחת לטבלה — מופיע רק כשיש שורה נבחרת */
+.actions-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+}
+
+.actions-bar span {
+  margin-inline-end: auto;
+}
+
+.danger {
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+button:disabled,
+select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* כפתור בתוך שורת טקסט — נראה כמו קישור */
+.link-button {
+  margin-inline-start: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #1d4ed8;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}

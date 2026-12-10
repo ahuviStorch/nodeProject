@@ -1,81 +1,51 @@
-// שלב 1 — סטטי בלבד.
-// מסך אחד שמציג את שלוש הישויות זה לצד זה, מ"נתוני דמה" שנמצאים בקוד.
-// אין fetch, אין axios, אין useEffect — רק רינדור של מערכים.
-import { mockStudents, mockCourses, mockEnrollments } from './mockData.js';
+// שלב 2ה — מקור אמת אחד לכל רשימה.
+// טעינה (GET) מתבצעת כאן בלבד, פעם אחת אחרי עליית המסך:
+//   • טבלת התלמידים, הרשימה הנפתחת בטופס ההרשמה — אותה רשימת תלמידים;
+//   • טבלת הקורסים, הרשימה הנפתחת בטופס ההרשמה — אותה רשימת קורסים;
+//   • ההרשמות — רשימה אחת שמשמשת את הטבלה.
+// כך הוספה/מחיקה מתעדכנת מיד בכל מקום, ואין עותק שני שיכול להתיישן.
+import { coursesApi, enrollmentsApi, studentsApi } from './api/api.js';
+import useResource from './hooks/useResource.js';
+import StudentsSection from './components/StudentsSection.jsx';
+import CoursesSection from './components/CoursesSection.jsx';
+import EnrollmentsSection from './components/EnrollmentsSection.jsx';
 
 export default function App() {
+  // שלושה useEffects (אחד לכל רשימה) — רצים פעם אחת אחרי הרינדור הראשון.
+  // reload() = פקודה מפורשת "תקראי שוב מהשרת":
+  //   • תלמיד/קורס חדש צריך להופיע מיד ברשימה הנפתחת של ההרשמה;
+  //   • מחיקת תלמיד/קורס מוחקת בשרת גם את הרשמותיו — מרעננים גם אותן.
+  const students = useResource(studentsApi.list);
+  const courses = useResource(coursesApi.list);
+  const enrollments = useResource(enrollmentsApi.list);
+
+  const reloadEnrollments = () => enrollments.reload();
+
   return (
     <div className="page">
-      <h1>שלב 1 — מסך סטטי</h1>
+      <h1>שלב 2ה — לקוח מול השרת</h1>
       <p className="hint">
-        הנתונים כאן קבועים בקוד (<code>src/mockData.js</code>). בשלב הבא נחליף אותם בקריאה מהשרת.
+        כל הנתונים מגיעים מהשרת. כדי לערוך או למחוק — לוחצים על שורה ובוחרים פעולה.
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => {
+            students.reload();
+            courses.reload();
+            enrollments.reload();
+          }}
+        >
+          רענון מהשרת
+        </button>
       </p>
 
-      <section>
-        <h2>תלמידים</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>id</th>
-              <th>name</th>
-              <th>age</th>
-            </tr>
-          </thead>
-          <tbody>
-            {mockStudents.map((student) => (
-              <tr key={student.id}>
-                <td>{student.id}</td>
-                <td>{student.name}</td>
-                <td>{student.age ?? '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-
-      <section>
-        <h2>קורסים</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>id</th>
-              <th>name</th>
-              <th>description</th>
-            </tr>
-          </thead>
-          <tbody>
-            {mockCourses.map((course) => (
-              <tr key={course.id}>
-                <td>{course.id}</td>
-                <td>{course.name}</td>
-                <td>{course.description}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-
-      <section>
-        <h2>הרשמות</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>id</th>
-              <th>studentId</th>
-              <th>courseId</th>
-            </tr>
-          </thead>
-          <tbody>
-            {mockEnrollments.map((enrollment) => (
-              <tr key={enrollment.id}>
-                <td>{enrollment.id}</td>
-                <td>{enrollment.studentId}</td>
-                <td>{enrollment.courseId}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      <StudentsSection resource={students} onTreeChanged={reloadEnrollments} />
+      <CoursesSection resource={courses} onTreeChanged={reloadEnrollments} />
+      <EnrollmentsSection
+        resource={enrollments}
+        students={students}
+        courses={courses}
+      />
     </div>
   );
 }
