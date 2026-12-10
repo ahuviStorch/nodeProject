@@ -5,7 +5,7 @@
 import * as enrollmentService from '../services/enrollmentService.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 // [שיפור] handleFailure הועברה ל-utils — הייתה מועתקת בשלושת הבקרים.
-import { handleFailure } from '../utils/errorHandling.js';
+import { handleFailure, sendError } from '../utils/errorHandling.js';
 import { parseId } from '../utils/parseId.js';
 
 export const getEnrollmentsHandler = async (req, res) => {
@@ -21,7 +21,7 @@ export const getEnrollmentByIdHandler = async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (id === null) {
-      return res.status(400).json(ApiResponse.error(400, 'מזהה הנתיב חייב להיות מספר שלם תקין'));
+      return sendError(res, 400, 'מזהה הנתיב חייב להיות מספר שלם תקין');
     }
 
     const data = await enrollmentService.fetchEnrollmentById(id);
@@ -37,7 +37,7 @@ export const createEnrollmentHandler = async (req, res) => {
     const courseId = parseId(req.body?.courseId);
 
     if (studentId === null || courseId === null) {
-      return res.status(400).json(ApiResponse.error(400, 'מזהה התלמיד או הקורס אינו תקין'));
+      return sendError(res, 400, 'מזהה התלמיד או הקורס אינו תקין');
     }
 
     const data = await enrollmentService.addEnrollment(studentId, courseId);
@@ -51,7 +51,7 @@ export const updateEnrollmentHandler = async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (id === null) {
-      return res.status(400).json(ApiResponse.error(400, 'מזהה הנתיב חייב להיות מספר שלם תקין'));
+      return sendError(res, 400, 'מזהה הנתיב חייב להיות מספר שלם תקין');
     }
 
     const { studentId, courseId } = req.body ?? {};
@@ -61,7 +61,7 @@ export const updateEnrollmentHandler = async (req, res) => {
     const nextCourseId = courseId === undefined || courseId === null ? undefined : parseId(courseId);
 
     if (nextStudentId === null || nextCourseId === null) {
-      return res.status(400).json(ApiResponse.error(400, 'מזהה התלמיד או הקורס אינו תקין'));
+      return sendError(res, 400, 'מזהה התלמיד או הקורס אינו תקין');
     }
 
     const data = await enrollmentService.editEnrollment(id, nextStudentId, nextCourseId);
@@ -75,7 +75,7 @@ export const deleteEnrollmentHandler = async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (id === null) {
-      return res.status(400).json(ApiResponse.error(400, 'מזהה הנתיב חייב להיות מספר שלם תקין'));
+      return sendError(res, 400, 'מזהה הנתיב חייב להיות מספר שלם תקין');
     }
 
     const result = await enrollmentService.removeEnrollment(id);

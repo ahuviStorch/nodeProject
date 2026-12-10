@@ -5,7 +5,7 @@
 import * as studentService from '../services/studentService.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 // [שיפור] handleFailure הועברה ל-utils — הייתה מועתקת בשלושת הבקרים.
-import { handleFailure } from '../utils/errorHandling.js';
+import { handleFailure, sendError } from '../utils/errorHandling.js';
 import { parseId } from '../utils/parseId.js';
 
 // בקר לקבלת כל התלמידים
@@ -23,7 +23,7 @@ export const getStudentByIdHandler = async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (id === null) {
-      return res.status(400).json(ApiResponse.error(400, 'מזהה הנתיב חייב להיות מספר שלם תקין'));
+      return sendError(res, 400, 'מזהה הנתיב חייב להיות מספר שלם תקין');
     }
 
     const data = await studentService.fetchStudentById(id);
@@ -41,11 +41,11 @@ export const createStudentHandler = async (req, res) => {
     const { name, age } = req.body ?? {};
 
     if (typeof name !== 'string' || name.trim() === '') {
-      return res.status(400).json(ApiResponse.error(400, 'שם התלמיד חייב להיות טקסט לא ריק'));
+      return sendError(res, 400, 'שם התלמיד חייב להיות טקסט לא ריק');
     }
 
     if (age !== undefined && age !== null && (!Number.isInteger(age) || age < 0)) {
-      return res.status(400).json(ApiResponse.error(400, 'גיל התלמיד חייב להיות מספר שלם שאינו שלילי'));
+      return sendError(res, 400, 'גיל התלמיד חייב להיות מספר שלם שאינו שלילי');
     }
 
     const data = await studentService.addStudent(name.trim(), age);
@@ -60,17 +60,17 @@ export const updateStudentHandler = async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (id === null) {
-      return res.status(400).json(ApiResponse.error(400, 'מזהה הנתיב חייב להיות מספר שלם תקין'));
+      return sendError(res, 400, 'מזהה הנתיב חייב להיות מספר שלם תקין');
     }
 
     const { name, age } = req.body ?? {};
 
     if (name !== undefined && (typeof name !== 'string' || name.trim() === '')) {
-      return res.status(400).json(ApiResponse.error(400, 'שם התלמיד חייב להיות טקסט לא ריק'));
+      return sendError(res, 400, 'שם התלמיד חייב להיות טקסט לא ריק');
     }
 
     if (age !== undefined && age !== null && (!Number.isInteger(age) || age < 0)) {
-      return res.status(400).json(ApiResponse.error(400, 'גיל התלמיד חייב להיות מספר שלם שאינו שלילי'));
+      return sendError(res, 400, 'גיל התלמיד חייב להיות מספר שלם שאינו שלילי');
     }
 
     const data = await studentService.editStudent(id, name?.trim(), age);
@@ -85,7 +85,7 @@ export const deleteStudentHandler = async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (id === null) {
-      return res.status(400).json(ApiResponse.error(400, 'מזהה הנתיב חייב להיות מספר שלם תקין'));
+      return sendError(res, 400, 'מזהה הנתיב חייב להיות מספר שלם תקין');
     }
 
     const result = await studentService.removeStudent(id);

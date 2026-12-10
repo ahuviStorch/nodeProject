@@ -3,14 +3,10 @@
 // כי שכבת הנתונים קוראת/כותבת לקובץ students.json.
 import { STUDENTS_FILE, getStudentsState, updateStudentById, deleteStudentById, updateJsonFile } from '../data/db.js';
 import { createRecordWithId } from '../utils/idGenerator.js';
+import { notFound } from '../utils/errorHandling.js';
 import { removeEntityWithChildren } from './cascadeDelete.js';
 
-// [שיפור] פונקציית עזר אחת ל-404 במקום העתקה בכל פונקציה.
-const notFound = (message) => {
-  const err = new Error(message);
-  err.status = 404;
-  return err;
-};
+// [שיפור] notFound הועברה ל-utils/errorHandling.js — משותפת לכל השירותים.
 
 // שליפת כל התלמידים
 // שלב ה-async/await (שינוי): מחזיר Promise של קריאת הקובץ

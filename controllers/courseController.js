@@ -6,7 +6,7 @@
 //   • כל שגיאה אחרת (כשל בקריאת/כתיבת הקובץ, JSON פגום) — 500 עם פירוט קצר.
 import * as courseService from '../services/courseService.js';
 import { ApiResponse } from '../utils/apiResponse.js';
-import { handleFailure } from '../utils/errorHandling.js';
+import { handleFailure, sendError } from '../utils/errorHandling.js';
 import { parseId } from '../utils/parseId.js';
 
 // ⚠️ סדר הנתיבים ב-routes/courseRoutes.js: הנתיב הקבוע '/create' רשום
@@ -31,7 +31,7 @@ export const createCourseHandler = async (req, res) => {
     const { name, description } = req.body ?? {};
 
     if (typeof name !== 'string' || name.trim() === '') {
-      return res.status(400).json(ApiResponse.error(400, 'שם הקורס חייב להיות טקסט לא ריק'));
+      return sendError(res, 400, 'שם הקורס חייב להיות טקסט לא ריק');
     }
 
     const data = await courseService.addCourse(name.trim(), description);
@@ -46,12 +46,12 @@ export const updateCourseHandler = async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (id === null) {
-      return res.status(400).json(ApiResponse.error(400, 'מזהה הנתיב חייב להיות מספר שלם תקין'));
+      return sendError(res, 400, 'מזהה הנתיב חייב להיות מספר שלם תקין');
     }
 
     const { name, description } = req.body ?? {};
     if (name !== undefined && (typeof name !== 'string' || name.trim() === '')) {
-      return res.status(400).json(ApiResponse.error(400, 'שם הקורס חייב להיות טקסט לא ריק'));
+      return sendError(res, 400, 'שם הקורס חייב להיות טקסט לא ריק');
     }
 
     const data = await courseService.editCourse(id, name?.trim(), description);
@@ -66,7 +66,7 @@ export const deleteCourseHandler = async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (id === null) {
-      return res.status(400).json(ApiResponse.error(400, 'מזהה הנתיב חייב להיות מספר שלם תקין'));
+      return sendError(res, 400, 'מזהה הנתיב חייב להיות מספר שלם תקין');
     }
 
     const result = await courseService.removeCourse(id);
@@ -83,7 +83,7 @@ export const enrollStudentHandler = async (req, res) => {
     const studentId = parseId(req.body?.studentId);
 
     if (courseId === null || studentId === null) {
-      return res.status(400).json(ApiResponse.error(400, 'מזהה קורס או סטודנט לא תקינים'));
+      return sendError(res, 400, 'מזהה קורס או סטודנט לא תקינים');
     }
 
     const data = await courseService.enrollStudentToCourse(courseId, studentId);
@@ -100,7 +100,7 @@ export const unenrollStudentHandler = async (req, res) => {
     const studentId = parseId(req.body?.studentId);
 
     if (courseId === null || studentId === null) {
-      return res.status(400).json(ApiResponse.error(400, 'מזהה קורס או סטודנט לא תקינים'));
+      return sendError(res, 400, 'מזהה קורס או סטודנט לא תקינים');
     }
 
     const data = await courseService.removeStudentFromCourse(courseId, studentId);

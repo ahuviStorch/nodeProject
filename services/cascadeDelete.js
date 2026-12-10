@@ -5,12 +5,7 @@
 // אותה לוגיקה הייתה מועתקת ב-courseService וב-studentService, ולכן היא
 // מרוכזת כאן. (לא בתוך אחד השירותים — כדי למנוע ייבוא מעגלי ביניהם.)
 import { deleteEnrollmentsByField } from '../data/db.js';
-
-const notFound = (message) => {
-  const err = new Error(message);
-  err.status = 404;
-  return err;
-};
+import { notFound } from '../utils/errorHandling.js';
 
 /**
  * @param {object} options

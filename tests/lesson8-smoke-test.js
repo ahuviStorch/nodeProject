@@ -27,7 +27,31 @@ const DATA_DIR = path.join(ROOT, 'data');
 // אם הפורט תפוס, אפשר לשנות את הערך או להעביר PORT_TEST=<פורט> בסביבה.
 const PORT = Number(process.env.PORT_TEST) || 3999;
 const BASE_URL = `http://localhost:${PORT}/api`;
-const AUTH_SECRET = process.env.AUTH_SECRET || 'test-secret'; // לא רלוונטי לנתיבים הציבוריים
+
+// [תיקון] dotenv/config שב-server.js דורס משתני סביבה קיימים (override),
+// לפיכך AUTH_SECRET ו-PORT שנקראים מכאן יתפסו ערכים *אחרים* מהערכים
+// שהשרת רואה. לכן קוראים את .env שלנו בעצמנו, באותו פורמט של dotenv,
+// ומעבירים לילד את הערכים המפורשים.
+const readDotEnv = async () => {
+  try {
+    const raw = await fs.readFile(path.join(ROOT, '.env'), 'utf-8');
+    const values = {};
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq === -1) continue;
+      values[trimmed.slice(0, eq).trim()] = trimmed.slice(eq + 1).trim();
+    }
+    return values;
+  } catch {
+    return {};
+  }
+};
+
+// [תיקון] מפתחות שה-middleware דורש להשוואה מול ה-secret. מוגדר ב-runTests
+// אחרי טעינת .env, ורק לצורך בדיקות; לעולם לא מודפס.
+let AUTH_SECRET = '';
 
 // ------------------------------------------------
 // כלי עזר לבדיקות
@@ -86,11 +110,13 @@ const restoreData = async () => {
 // ------------------------------------------------
 // הפעלת השרת ומתן זמן עלייה
 // ------------------------------------------------
-const startServer = () =>
+// [תיקון] env לילד: מפורש, ולא נופל חזרה ל-process.env של התהליך הנוכחי —
+// אחרת PORT ו-AUTH_SECRET "אמיתיים" היו נדרסים ע"י dotenv/config בתוך הילד.
+const startServer = (dotEnv = {}) =>
   new Promise((resolve, reject) => {
     const child = spawn('node', ['server.js'], {
       cwd: ROOT,
-      env: { ...process.env, PORT: String(PORT) },
+      env: { ...dotEnv, ...process.env, PORT: String(PORT) },
       stdio: ['ignore', 'pipe', 'pipe']
     });
 
@@ -128,7 +154,9 @@ const runTests = async () => {
 
   // POST יצירה
   const newCourse = { name: 'פריט לדוגמה', description: 'טקסט לדוגמה' };
-  r = await request('POST', '/courses/create', newCourse);
+  // [תיקון] /create מוגן ע"י checkAuthKey + requireAdmin — נדרשים שני הכותרות
+  const adminHeaders = { 'auth-key': AUTH_SECRET, 'x-user-id': '2' };
+  r = await request('POST', '/courses/create', newCourse, adminHeaders);
   expectStatus('POST /courses/create — נוצר', r, 201);
   const courseId = r.body?.data?.id;
   record('POST /courses/create — מחזיר id', Number.isInteger(courseId), `id=${courseId}`);
@@ -141,11 +169,19 @@ const runTests = async () => {
   );
 
   // POST ולידציה: שם ריק
-  r = await request('POST', '/courses/create', { name: '   ' });
+  r = await request('POST', '/courses/create', { name: '   ' }, adminHeaders);
   expectStatus('POST /courses/create — שם ריק נדחה', r, 400);
 
+  // [בדיקת אבטחה] POST בלי מפתח — 401
+  r = await request('POST', '/courses/create', { name: 'פריט לדוגמה' });
+  expectStatus('POST /courses/create — בלי auth-key → 401', r, 401);
+
+  // [בדיקת אבטחה] POST עם מפתח תקין אבל משתמש לא-מנהל (id 1) — 403
+  r = await request('POST', '/courses/create', { name: 'פריט לדוגמה' }, { 'auth-key': AUTH_SECRET, 'x-user-id': '1' });
+  expectStatus('POST /courses/create — משתמש רגיל → 403', r, 403);
+
   // PUT עדכון
-  r = await request('PUT', `/courses/${courseId}`, { description: 'תיאור מעודכן' });
+  r = await request('PUT', `/courses/${courseId}`, { description: 'תיאור מעודכן' }, adminHeaders);
   expectStatus('PUT /courses/:id — עודכן', r, 200);
   coursesFile = await readData('courses.json');
   record(
@@ -154,21 +190,21 @@ const runTests = async () => {
   );
 
   // PUT מזהה לא קיים
-  r = await request('PUT', '/courses/999999', { name: 'שם כלשהו' });
+  r = await request('PUT', '/courses/999999', { name: 'שם כלשהו' }, adminHeaders);
   expectStatus('PUT /courses/999999 — 404', r, 404);
 
   // PUT מזהה לא תקין
-  r = await request('PUT', '/courses/abc', { name: 'שם כלשהו' });
+  r = await request('PUT', '/courses/abc', { name: 'שם כלשהו' }, adminHeaders);
   expectStatus('PUT /courses/abc — 400', r, 400);
 
   // DELETE
-  r = await request('DELETE', `/courses/${courseId}`);
+  r = await request('DELETE', `/courses/${courseId}`, undefined, adminHeaders);
   expectStatus('DELETE /courses/:id — נמחק', r, 200);
   coursesFile = await readData('courses.json');
   record('courses.json — הרשומה הוסרה מהקובץ', !coursesFile.some((c) => c.id === courseId));
 
   // DELETE שוב (כבר לא קיים)
-  r = await request('DELETE', `/courses/${courseId}`);
+  r = await request('DELETE', `/courses/${courseId}`, undefined, adminHeaders);
   expectStatus('DELETE /courses/:id — שוב 404', r, 404);
 
   // === Students ===
@@ -207,8 +243,8 @@ const runTests = async () => {
   // === Enrollments ===
   console.log('\n--- Enrollments ---');
 
-  // ניצור סטודנט וקורס נוספים לרישום, כדי לא לגעת בנתונים המקוריים (גם אם הם ריקים)
-  r = await request('POST', '/courses/create', { name: 'פריט 2', description: 'טקסט לדוגמה' });
+  // ניצור קורס נוסף לרישום, כדי לא לגעת בנתונים המקוריים (גם אם הם ריקים)
+  r = await request('POST', '/courses/create', { name: 'פריט 2', description: 'טקסט לדוגמה' }, adminHeaders);
   const tempCourseId = r.body?.data?.id;
   r = await request('GET', '/enrollments');
   expectStatus('GET /enrollments — הצלחה', r, 200);
@@ -221,6 +257,19 @@ const runTests = async () => {
     'enrollments.json — הרישום נכתב לקובץ',
     enrollmentsFile.some((e) => e.id === enrollmentId)
   );
+
+  // [רגרסיה — תוקן] validateFields דרש typeof value === 'number' עבור 'Id',
+  // ולכן שליחה כמחרוזת (כמו גוף טופס ב-Postman) נפלה ב-400 "שגיאות טיפוס".
+  // כעת הוא משתמש ב-parseId, אותו כלל כמו הבקר. הבדיקה משתמשת בקורס נוסף
+  // שעדיין אינו רשום (tempCourseId כבר נרשם למעלה) — אחרת הכפילות מחזירה 400.
+  r = await request('POST', '/courses/create', { name: 'פריט 3' }, adminHeaders);
+  const stringCaseCourseId = r.body?.data?.id;
+  r = await request('POST', '/enrollments', { studentId: String(studentId), courseId: String(stringCaseCourseId) });
+  expectStatus('POST /enrollments — מזהים כמחרוזת (Postman) → 201', r, 201);
+  // אם נוצר — מוחקים מיד כדי לא להשאיר רשומה כפולה בהמשך הבדיקות
+  if (r.status === 201 && r.body?.data?.id) {
+    await request('DELETE', `/enrollments/${r.body.data.id}`);
+  }
 
   // כפילות: אותו זוג שוב — 400
   r = await request('POST', '/enrollments', { studentId, courseId: tempCourseId });
@@ -241,7 +290,7 @@ const runTests = async () => {
   // === Courses enroll / unenroll ===
   console.log('\n--- Courses enroll / unenroll ---');
 
-  r = await request('POST', `/courses/${tempCourseId}/enroll`, { studentId });
+  r = await request('POST', `/courses/${tempCourseId}/enroll`, { studentId }, { 'auth-key': AUTH_SECRET });
   expectStatus('POST /courses/:id/enroll — הצלחה', r, 201);
   enrollmentsFile = await readData('enrollments.json');
   record(
@@ -249,10 +298,10 @@ const runTests = async () => {
     enrollmentsFile.some((e) => e.studentId === studentId && e.courseId === tempCourseId)
   );
 
-  r = await request('DELETE', `/courses/${tempCourseId}/unenroll`, { studentId });
+  r = await request('DELETE', `/courses/${tempCourseId}/unenroll`, { studentId }, { 'auth-key': AUTH_SECRET });
   expectStatus('DELETE /courses/:id/unenroll — הצלחה', r, 200);
 
-  r = await request('DELETE', `/courses/${tempCourseId}/unenroll`, { studentId });
+  r = await request('DELETE', `/courses/${tempCourseId}/unenroll`, { studentId }, { 'auth-key': AUTH_SECRET });
   expectStatus('DELETE /courses/:id/unenroll — שוב 404', r, 404);
 
   // === מחיקה משורשרת ===
@@ -271,7 +320,7 @@ const runTests = async () => {
   record('students.json — התלמיד נמחק', !studentsFile.some((s) => s.id === studentId));
 
   // מחיקת הקורס הזמני
-  await request('DELETE', `/courses/${tempCourseId}`);
+  await request('DELETE', `/courses/${tempCourseId}`, undefined, adminHeaders);
 
   // === 404 של נתיב לא קיים ===
   r = await request('GET', '/no-such-route');
@@ -298,9 +347,16 @@ const runTests = async () => {
 let server;
 
 try {
+  // [תיקון] .env נקרא כאן — לא ב-server.js — כי dotenv/config דורס את env של הילד.
+  const dotEnv = await readDotEnv();
+  AUTH_SECRET = dotEnv.AUTH_SECRET || process.env.AUTH_SECRET || '';
+  if (!AUTH_SECRET) {
+    console.log('⚠️  AUTH_SECRET לא נמצא ב-.env — נתיבי המנהל ייבדקו כ-401 בלבד');
+  }
+
   await backupData();
   console.log(`⏫ מגבה 3 קבצי JSON ומפעיל את השרת על פורט ${PORT}...`);
-  server = await startServer();
+  server = await startServer(dotEnv);
   console.log('✓ השרת עלה');
 
   await runTests();

@@ -10,6 +10,22 @@ const normalizeStatus = (status) =>
   Number.isInteger(status) && status >= 400 && status <= 599 ? status : 500;
 
 /**
+ * [שיפור] בונה שגיאה עם קוד סטטוס. קודם כל קובץ שירות בנה ידנית
+ * `const err = new Error(...); err.status = ...; throw err;` — 3 שורות בכל מקום.
+ * @param {number} status - קוד שגיאה (400, 404 וכו')
+ * @param {string} message - הודעה למשתמש
+ */
+export const httpError = (status, message) =>
+  Object.assign(new Error(message), { status });
+
+// קיצור נפוץ לשגיאת 404
+export const notFound = (message) => httpError(404, message);
+
+// [שיפור] שגיאת קלט שהתגלתה בבקר (ולא בשירות) — התגובה נשלחת ישירות
+export const sendError = (res, statusCode, message) =>
+  res.status(statusCode).json(ApiResponse.error(statusCode, message));
+
+/**
  * שלב ה-async/await: מטפל בשגיאה שנתפסה ב-try/catch של הבקר.
  * - 400/404 וכו' — מוחזרים למשתמש עם ההודעה המקורית.
  * - כל שגיאה אחרת (כשל קריאת קובץ, JSON פגום וכו') — 500 עם הודעה כללית,

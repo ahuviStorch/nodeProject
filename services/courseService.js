@@ -4,15 +4,12 @@
 // ושגיאות (404 וכו') נזרקות ב-throw ומגיעות ל-try/catch של הבקר.
 import { COURSES_FILE, getCoursesState, updateCourseById, deleteCourseById, updateJsonFile } from '../data/db.js';
 import { createRecordWithId } from '../utils/idGenerator.js';
+import { notFound } from '../utils/errorHandling.js';
 import { removeEntityWithChildren } from './cascadeDelete.js';
 import * as enrollmentService from './enrollmentService.js';
 
-// [שיפור] פונקציית עזר אחת ל-404 במקום העתקה בכל פונקציה — פחות קוד, פחות סיכוי לטעות.
-const notFound = (message) => {
-  const err = new Error(message);
-  err.status = 404;
-  return err;
-};
+// [שיפור] notFound הועברה ל-utils/errorHandling.js — הייתה מועתקת באותה צורה
+// ב-courseService, ב-studentService וב-cascadeDelete.
 
 // [שיפור — מחיקה משורשרת במקום אחד] הפונקציה removeEntityWithChildren
 // (שקודם הייתה מועתקת כאן וב-studentService) הועברה ל-services/cascadeDelete.js
@@ -70,6 +67,9 @@ export const removeCourse = async (id) =>
   });
 
 // הרשמת סטודנט לקורס (עוברת דרך שירות הרישומים, שמותאם גם הוא ל-Promise)
+// [הערה — נשמר בכוונה] הפונקציה היא מעטפת דקה ל-enrollmentService.
+// היא קיימת כדי שהבקר "ידבר" בשפת הקורסים (קורס + תלמיד) ולא ישנה
+// ייבוא אם שירות הרישומים יתפצל/ישתנה בהמשך.
 export const enrollStudentToCourse = async (courseId, studentId) => {
   // שלב ה-async/await (שינוי): await על שירות הרישום (קורא/כותב לקבצים)
   return enrollmentService.addEnrollment(studentId, courseId);

@@ -3,8 +3,11 @@
 // כי שכבת הנתונים קוראת/כותבת לקובץ enrollments.json.
 // [שיפור] ייבוא getStudentsState/getCoursesState הוסר — לא היו בשימוש
 // (editEnrollment קורא דרך readJsonFileLocked).
+// [שיפור — שגיאות במקום אחד] במקום `const err = new Error(...); err.status = ...; throw err`
+// בכל מקום, משתמשים ב-httpError / notFound מ-utils/errorHandling.js.
 import { ENROLLMENTS_FILE, STUDENTS_FILE, COURSES_FILE, getEnrollmentsState, updateEnrollmentById, deleteEnrollmentById, deleteEnrollmentByPair, updateJsonFile, readJsonFileLocked } from '../data/db.js';
 import { createRecordWithId } from '../utils/idGenerator.js';
+import { httpError, notFound } from '../utils/errorHandling.js';
 
 export const fetchAllEnrollments = async () => getEnrollmentsState();
 
@@ -12,11 +15,7 @@ export const fetchAllEnrollments = async () => getEnrollmentsState();
 export const fetchEnrollmentById = async (id) => {
   const enrollments = await getEnrollmentsState();
   const enrollment = enrollments.find(e => e.id === id);
-  if (!enrollment) {
-    const err = new Error(`רישום עם מזהה ${id} לא נמצא`);
-    err.status = 404;
-    throw err;
-  }
+  if (!enrollment) throw notFound(`רישום עם מזהה ${id} לא נמצא`);
   return enrollment;
 };
 
@@ -35,9 +34,7 @@ export const addEnrollment = async (studentId, courseId) => {
   const courseExists = courses.some(c => c.id === courseId);
 
   if (!studentExists || !courseExists) {
-    const err = new Error('התלמיד או הקורס שצוינו אינם קיימים במערכת');
-    err.status = 400;
-    throw err;
+    throw httpError(400, 'התלמיד או הקורס שצוינו אינם קיימים במערכת');
   }
 
   // [תוספת — תור כתיבה] חישוב המזהה + בדיקת כפילות + ההוספה מתבצעים
@@ -47,11 +44,7 @@ export const addEnrollment = async (studentId, courseId) => {
     const alreadyEnrolled = enrollments.some(
       (e) => e.studentId === studentId && e.courseId === courseId
     );
-    if (alreadyEnrolled) {
-      const err = new Error('התלמיד כבר רשום לקורס זה');
-      err.status = 400;
-      throw err;
-    }
+    if (alreadyEnrolled) throw httpError(400, 'התלמיד כבר רשום לקורס זה');
     return { studentId, courseId };
   });
 };
@@ -68,24 +61,16 @@ export const editEnrollment = async (id, studentId, courseId) => {
   ]);
 
   const current = enrollments.find(e => e.id === id);
-  if (!current) {
-    const err = new Error(`רישום עם מזהה ${id} לא נמצא לעדכון`);
-    err.status = 404;
-    throw err;
-  }
+  if (!current) throw notFound(`רישום עם מזהה ${id} לא נמצא לעדכון`);
 
   // ולידציה על מזהה תלמיד חדש אם נשלח
   if (studentId && !students.some(s => s.id === studentId)) {
-    const err = new Error('התלמיד המעודכן אינו קיים במערכת');
-    err.status = 400;
-    throw err;
+    throw httpError(400, 'התלמיד המעודכן אינו קיים במערכת');
   }
 
   // ולידציה על מזהה קורס חדש אם נשלח
   if (courseId && !courses.some(c => c.id === courseId)) {
-    const err = new Error('הקורס המעודכן אינו קיים במערכת');
-    err.status = 400;
-    throw err;
+    throw httpError(400, 'הקורס המעודכן אינו קיים במערכת');
   }
 
   // [שיפור — כפילות בעדכון] addEnrollment מונע שני רישומים לאותו זוג,
@@ -97,11 +82,7 @@ export const editEnrollment = async (id, studentId, courseId) => {
   const duplicate = enrollments.some(
     (e) => e.id !== id && e.studentId === nextStudentId && e.courseId === nextCourseId
   );
-  if (duplicate) {
-    const err = new Error('קיים כבר רישום לתלמיד זה בקורס זה');
-    err.status = 400;
-    throw err;
-  }
+  if (duplicate) throw httpError(400, 'קיים כבר רישום לתלמיד זה בקורס זה');
 
   // [שיפור — עדכון לפי מזהה] העדכון מתבצע בתוך התור לפי המזהה;
   // null = הרשומה נמחקה מבקשה מקבילה בזמן ההמתנה.
@@ -112,11 +93,7 @@ export const editEnrollment = async (id, studentId, courseId) => {
   }));
 
   // null = הרשומה כבר אינה קיימת
-  if (!updatedEnrollment) {
-    const err = new Error(`רישום עם מזהה ${id} לא נמצא לעדכון`);
-    err.status = 404;
-    throw err;
-  }
+  if (!updatedEnrollment) throw notFound(`רישום עם מזהה ${id} לא נמצא לעדכון`);
   return updatedEnrollment;
 };
 
@@ -125,11 +102,7 @@ export const editEnrollment = async (id, studentId, courseId) => {
 export const removeEnrollment = async (id) => {
   const deleted = await deleteEnrollmentById(id);
   // null = הרשומה כבר אינה קיימת
-  if (!deleted) {
-    const err = new Error(`רישום עם מזהה ${id} לא נמצא למחיקה`);
-    err.status = 404;
-    throw err;
-  }
+  if (!deleted) throw notFound(`רישום עם מזהה ${id} לא נמצא למחיקה`);
   return { message: 'הרישום בוטל ונמחק בהצלחה' };
 };
 
@@ -137,10 +110,6 @@ export const removeEnrollment = async (id) => {
 // החיפוש והמחיקה לפי (studentId + courseId) מתבצעים יחד בתוך תור הכתיבה.
 export const removeEnrollmentByPair = async (studentId, courseId) => {
   const deleted = await deleteEnrollmentByPair(studentId, courseId);
-  if (!deleted) {
-    const err = new Error('הרישום המבוקש לא נמצא');
-    err.status = 404;
-    throw err;
-  }
+  if (!deleted) throw notFound('הרישום המבוקש לא נמצא');
   return { message: 'הרישום בוטל ונמחק בהצלחה' };
 };
